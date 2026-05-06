@@ -25,6 +25,7 @@
 #include "i2c_bus_share.h"
 #include "axp2101_battery.h"
 #include "led_rgb.h"
+#include "button_buzzer.h"
 
 static const char *TAG = "example";
 static SemaphoreHandle_t lvgl_mux = NULL;
@@ -357,6 +358,7 @@ void app_main(void)
     //disp_drv.rotated = LV_DISP_ROT_90;
 
     led_rgb_init();
+    button_buzzer_init();
 
     net_wifi_init();
     app_time_init();

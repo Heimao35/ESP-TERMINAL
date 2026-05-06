@@ -14,6 +14,7 @@ list(APPEND srcs "app_time.c")
 list(APPEND srcs "rtc_pcf85063.c")
 list(APPEND srcs "i2c_bus_share.c")
 list(APPEND srcs "axp2101_battery.c")
+list(APPEND srcs "button_buzzer.c")
 list(REMOVE_DUPLICATES srcs)
 
 set(include_dirs 
@@ -37,6 +38,7 @@ idf_component_register(
         esp_lcd
         esp_timer
         esp_driver_rmt
+        esp_driver_ledc
         driver
         lvgl__lvgl
         esp_lcd_co5300
