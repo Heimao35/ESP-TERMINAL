@@ -6,6 +6,7 @@
 #include "ui_menu_config.h"
 #include "ui_menu_rgb.h"
 #include "ui_menu_wifi.h"
+#include "ui_menu_pomodoro.h"
 #include "ui_status_bar.h"
 #include "ui_main_clock.h"
 #include "ui_menu_model.h"
@@ -14,7 +15,7 @@
 #include "lvgl.h"
 #include <string.h>
 
-#define MENU_MAX_STACK 4
+#define MENU_MAX_STACK 5
 
 typedef struct {
     int pending;
@@ -171,6 +172,7 @@ static void submenu_short_click_cb(lv_event_t *e);
 static lv_obj_t *brightness_panel_create(void);
 static lv_obj_t *rgb_panel_create(void);
 static lv_obj_t *wifi_panel_create(void);
+static lv_obj_t *pomodoro_panel_create(void);
 
 static lv_obj_t *submenu_panel_create(const ui_menu_main_item_t *item)
 {
@@ -247,6 +249,21 @@ static lv_obj_t *wifi_panel_create(void)
     return p;
 }
 
+static lv_obj_t *pomodoro_panel_create(void)
+{
+    lv_obj_t *p = lv_obj_create(s_ctx.stage);
+    const lv_coord_t w = lv_disp_get_hor_res(lv_obj_get_disp(p));
+    const lv_coord_t h = lv_disp_get_ver_res(lv_obj_get_disp(p));
+    lv_obj_set_size(p, w, h);
+    panel_apply_theme(p);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+    lv_obj_add_event_cb(p, submenu_short_click_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    ui_menu_pomodoro_populate(p);
+    return p;
+}
+
 static void submenu_short_click_cb(lv_event_t *e)
 {
     (void)e;
@@ -269,18 +286,25 @@ static void submenu_short_click_cb(lv_event_t *e)
         make_panel = wifi_panel_create;
     } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_SYSTEM && sub_idx == UI_MENU_SUB_IDX_SYSTEM_RGB) {
         make_panel = rgb_panel_create;
+    } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_APP && sub_idx == UI_MENU_SUB_IDX_APP_POMODORO) {
+        make_panel = pomodoro_panel_create;
     }
     if (!make_panel) {
         return;
     }
 
-    lv_obj_t *sub_p = s_ctx.panels[1];
+    const int next_idx = s_ctx.stack_top + 1;
+    if (next_idx >= MENU_MAX_STACK) {
+        return;
+    }
+
+    lv_obj_t *sub_p = s_ctx.panels[s_ctx.stack_top];
     lv_obj_t *bri_p = make_panel();
     const lv_coord_t w = lv_disp_get_hor_res(lv_obj_get_disp(bri_p));
 
     lv_obj_set_x(bri_p, w);
-    s_ctx.panels[2] = bri_p;
-    s_ctx.wheels[2] = NULL;
+    s_ctx.panels[next_idx] = bri_p;
+    s_ctx.wheels[next_idx] = NULL;
 
     start_slide_pair(sub_p, lv_obj_get_x(sub_p), -w, bri_p, w, 0, forward_done_cb, NULL);
 }

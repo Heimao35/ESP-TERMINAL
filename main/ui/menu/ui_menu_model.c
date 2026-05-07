@@ -13,12 +13,8 @@ static const ui_menu_main_item_t s_menu[UI_MENU_MAIN_COUNT] = {
         .sub = { "Brightness", "Theme", "Timeout", "Auto" },
     },
     {
-        .title = "Audio",
-        .sub = { "Volume", "Equalizer", "Output", "Input" },
-    },
-    {
-        .title = "Sensors",
-        .sub = { "Calibration", "Logging", "Units", "Rate" },
+        .title = "App",
+        .sub = { "Pomodoro", "Logging", "Units", "Rate" },
     },
     {
         .title = "About",

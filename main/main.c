@@ -26,6 +26,7 @@
 #include "axp2101_battery.h"
 #include "led_rgb.h"
 #include "button_buzzer.h"
+#include "app_pomodoro.h"
 
 static const char *TAG = "example";
 static SemaphoreHandle_t lvgl_mux = NULL;
@@ -359,6 +360,7 @@ void app_main(void)
 
     led_rgb_init();
     button_buzzer_init();
+    app_pomodoro_init();
 
     net_wifi_init();
     app_time_init();

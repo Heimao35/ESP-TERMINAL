@@ -11,17 +11,20 @@
 extern "C" {
 #endif
 
-#define UI_MENU_MAIN_COUNT 5
+#define UI_MENU_MAIN_COUNT 4
 #define UI_MENU_SUB_COUNT   4
 
 /** Indices into @ref ui_menu_model_get_table() and per-item `sub[]` (for navigation hooks). */
 #define UI_MENU_MAIN_IDX_SYSTEM      0
 #define UI_MENU_MAIN_IDX_DISPLAY     1
+#define UI_MENU_MAIN_IDX_APP         2
 /** System submenu indices (see @ref ui_menu_model_get_table() System row). */
 #define UI_MENU_SUB_IDX_SYSTEM_WIFI    0
 #define UI_MENU_SUB_IDX_SYSTEM_RGB     3
 /** Display submenu */
 #define UI_MENU_SUB_IDX_BRIGHTNESS     0
+/** App submenu */
+#define UI_MENU_SUB_IDX_APP_POMODORO   0
 
 typedef struct {
     const char *title;
