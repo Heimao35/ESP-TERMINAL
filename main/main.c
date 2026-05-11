@@ -27,6 +27,7 @@
 #include "led_rgb.h"
 #include "button_buzzer.h"
 #include "app_pomodoro.h"
+#include "app_alarm.h"
 
 static const char *TAG = "example";
 static SemaphoreHandle_t lvgl_mux = NULL;
@@ -364,6 +365,7 @@ void app_main(void)
 
     net_wifi_init();
     app_time_init();
+    app_alarm_init();
     net_wifi_start_saved_reconnect_background();
 
     xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL);

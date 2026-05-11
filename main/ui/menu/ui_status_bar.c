@@ -32,6 +32,7 @@
 #define BAT_FILL_X_OFS           ((lv_coord_t)(BAT_INNER_PAD - 3))
 
 static lv_obj_t *s_strip;
+static lv_obj_t *s_alarm_lbl;
 static lv_obj_t *s_wifi_lbl;
 static lv_obj_t *s_pct_lbl;
 static lv_obj_t *s_bat_root;
@@ -50,6 +51,10 @@ static void boot_anim_set_y_cb(void *var, int32_t v)
 typedef struct {
     bool show;
 } wifi_vis_msg_t;
+
+typedef struct {
+    bool show;
+} alarm_vis_msg_t;
 
 static void apply_power_readings(void *p)
 {
@@ -127,6 +132,40 @@ static void wifi_vis_apply(void *p)
         }
     }
     lv_mem_free(m);
+}
+
+static void alarm_vis_apply(void *p)
+{
+    alarm_vis_msg_t *m = (alarm_vis_msg_t *)p;
+    if (!m) {
+        return;
+    }
+    if (s_alarm_lbl && lv_obj_is_valid(s_alarm_lbl)) {
+        if (m->show) {
+            lv_label_set_text(s_alarm_lbl, LV_SYMBOL_BELL);
+            lv_obj_clear_flag(s_alarm_lbl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_alarm_lbl, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    lv_mem_free(m);
+}
+
+static void post_alarm_visible(bool show)
+{
+    alarm_vis_msg_t *m = (alarm_vis_msg_t *)lv_mem_alloc(sizeof(*m));
+    if (!m) {
+        return;
+    }
+    m->show = show;
+    if (lv_async_call(alarm_vis_apply, m) != LV_RES_OK) {
+        lv_mem_free(m);
+    }
+}
+
+void ui_status_bar_sync_alarm(bool any_alarm_enabled)
+{
+    post_alarm_visible(any_alarm_enabled);
 }
 
 static void post_wifi_visible(bool show)
@@ -208,6 +247,13 @@ void ui_status_bar_init(lv_obj_t *screen)
     lv_obj_set_flex_align(s_strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_strip, UI_STATUS_COL_GAP, LV_PART_MAIN);
     lv_obj_align(s_strip, LV_ALIGN_TOP_RIGHT, -UI_STATUS_EDGE_PAD, UI_STATUS_STRIP_Y);
+
+    s_alarm_lbl = lv_label_create(s_strip);
+    lv_obj_clear_flag(s_alarm_lbl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_color(s_alarm_lbl, lv_color_hex(0x94A3B8), LV_PART_MAIN);
+    lv_obj_set_style_text_font(s_alarm_lbl, &lv_font_montserrat_22, LV_PART_MAIN);
+    lv_label_set_text(s_alarm_lbl, LV_SYMBOL_BELL);
+    lv_obj_add_flag(s_alarm_lbl, LV_OBJ_FLAG_HIDDEN);
 
     s_wifi_lbl = lv_label_create(s_strip);
     lv_obj_clear_flag(s_wifi_lbl, LV_OBJ_FLAG_CLICKABLE);

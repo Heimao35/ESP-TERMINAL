@@ -29,6 +29,9 @@ static const char *TAG = "button_buzzer";
 static bool s_inited;
 static TaskHandle_t s_task;
 
+static button_buzzer_press_filter_fn s_press_filter;
+static void *s_press_filter_ud;
+
 static void buzzer_hw_init(void)
 {
     ledc_timer_config_t tcfg = {
@@ -107,13 +110,25 @@ static void button_buzzer_task(void *arg)
         }
 
         if (armed && last_sample == 1 && level == 0) {
-            button_buzzer_play(DEFAULT_BEEP_FREQ_HZ, DEFAULT_BEEP_DURATION_MS);
+            bool skip = false;
+            if (s_press_filter) {
+                skip = s_press_filter(s_press_filter_ud);
+            }
+            if (!skip) {
+                button_buzzer_play(DEFAULT_BEEP_FREQ_HZ, DEFAULT_BEEP_DURATION_MS);
+            }
             armed = false;
         }
 
         last_sample = level;
         vTaskDelay(pdMS_TO_TICKS(BUTTON_SCAN_MS));
     }
+}
+
+void button_buzzer_set_press_filter(button_buzzer_press_filter_fn fn, void *user_data)
+{
+    s_press_filter   = fn;
+    s_press_filter_ud = user_data;
 }
 
 void button_buzzer_init(void)

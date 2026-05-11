@@ -7,6 +7,8 @@
 #include "ui_menu_rgb.h"
 #include "ui_menu_wifi.h"
 #include "ui_menu_pomodoro.h"
+#include "ui_menu_alarm.h"
+#include "app_alarm.h"
 #include "ui_status_bar.h"
 #include "ui_main_clock.h"
 #include "ui_menu_model.h"
@@ -173,6 +175,7 @@ static lv_obj_t *brightness_panel_create(void);
 static lv_obj_t *rgb_panel_create(void);
 static lv_obj_t *wifi_panel_create(void);
 static lv_obj_t *pomodoro_panel_create(void);
+static lv_obj_t *alarm_panel_create(void);
 
 static lv_obj_t *submenu_panel_create(const ui_menu_main_item_t *item)
 {
@@ -264,6 +267,20 @@ static lv_obj_t *pomodoro_panel_create(void)
     return p;
 }
 
+static lv_obj_t *alarm_panel_create(void)
+{
+    lv_obj_t *p = lv_obj_create(s_ctx.stage);
+    const lv_coord_t w = lv_disp_get_hor_res(lv_obj_get_disp(p));
+    const lv_coord_t h = lv_disp_get_ver_res(lv_obj_get_disp(p));
+    lv_obj_set_size(p, w, h);
+    panel_apply_theme(p);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+    ui_menu_alarm_populate(p);
+    return p;
+}
+
 static void submenu_short_click_cb(lv_event_t *e)
 {
     (void)e;
@@ -288,6 +305,8 @@ static void submenu_short_click_cb(lv_event_t *e)
         make_panel = rgb_panel_create;
     } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_APP && sub_idx == UI_MENU_SUB_IDX_APP_POMODORO) {
         make_panel = pomodoro_panel_create;
+    } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_APP && sub_idx == UI_MENU_SUB_IDX_APP_ALARM) {
+        make_panel = alarm_panel_create;
     }
     if (!make_panel) {
         return;
@@ -467,4 +486,39 @@ void ui_menu_app_init(void)
     ui_main_clock_create(main_p);
 
     boot_intro_run();
+
+    ui_status_bar_sync_alarm(app_alarm_any_enabled());
+}
+
+lv_obj_t *ui_menu_app_get_stage(void)
+{
+    return s_ctx.stage;
+}
+
+bool ui_menu_app_push_fullscreen(lv_obj_t *panel)
+{
+    if (!panel || !s_ctx.stage || !lv_obj_is_valid(s_ctx.stage)) {
+        return false;
+    }
+    const int next = s_ctx.stack_top + 1;
+    if (next >= MENU_MAX_STACK) {
+        return false;
+    }
+    lv_obj_t *cur = s_ctx.panels[s_ctx.stack_top];
+    if (!cur || !lv_obj_is_valid(cur)) {
+        return false;
+    }
+
+    lv_obj_set_parent(panel, s_ctx.stage);
+    lv_obj_add_event_cb(panel, submenu_touch_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(panel, submenu_touch_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(panel, submenu_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+
+    const lv_coord_t w = lv_disp_get_hor_res(lv_obj_get_disp(panel));
+    lv_obj_set_x(panel, w);
+    s_ctx.panels[next] = panel;
+    s_ctx.wheels[next] = NULL;
+
+    start_slide_pair(cur, lv_obj_get_x(cur), -w, panel, w, 0, forward_done_cb, NULL);
+    return true;
 }
