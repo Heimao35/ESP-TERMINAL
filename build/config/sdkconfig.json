@@ -864,7 +864,7 @@
     "I2C_ISR_IRAM_SAFE": false,
     "I2C_SKIP_LEGACY_CONFLICT_CHECK": false,
     "I2S_ENABLE_DEBUG_LOG": false,
-    "I2S_ISR_IRAM_SAFE": false,
+    "I2S_ISR_IRAM_SAFE": true,
     "I2S_SKIP_LEGACY_CONFLICT_CHECK": false,
     "I2S_SUPPRESS_DEPRECATE_WARN": true,
     "IDF_CMAKE": true,

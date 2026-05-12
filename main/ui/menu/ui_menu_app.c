@@ -8,6 +8,7 @@
 #include "ui_menu_wifi.h"
 #include "ui_menu_pomodoro.h"
 #include "ui_menu_alarm.h"
+#include "ui_menu_dso.h"
 #include "app_alarm.h"
 #include "ui_status_bar.h"
 #include "ui_main_clock.h"
@@ -42,6 +43,8 @@ typedef struct {
     bool ptr_valid;
     /** After a right-swipe-back RELEASED, LVGL may still send SHORT_CLICKED; skip opening Brightness. */
     bool suppress_submenu_short_click;
+    /** Touch began on a slider (or its knob): do not treat horizontal drag as submenu "back". */
+    bool suppress_back_swipe;
 } ui_menu_app_ctx_t;
 
 static ui_menu_app_ctx_t s_ctx;
@@ -176,6 +179,7 @@ static lv_obj_t *rgb_panel_create(void);
 static lv_obj_t *wifi_panel_create(void);
 static lv_obj_t *pomodoro_panel_create(void);
 static lv_obj_t *alarm_panel_create(void);
+static lv_obj_t *dso_panel_create(void);
 
 static lv_obj_t *submenu_panel_create(const ui_menu_main_item_t *item)
 {
@@ -281,6 +285,20 @@ static lv_obj_t *alarm_panel_create(void)
     return p;
 }
 
+static lv_obj_t *dso_panel_create(void)
+{
+    lv_obj_t *p = lv_obj_create(s_ctx.stage);
+    const lv_coord_t w = lv_disp_get_hor_res(lv_obj_get_disp(p));
+    const lv_coord_t h = lv_disp_get_ver_res(lv_obj_get_disp(p));
+    lv_obj_set_size(p, w, h);
+    panel_apply_theme(p);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(p, submenu_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+    ui_menu_dso_populate(p);
+    return p;
+}
+
 static void submenu_short_click_cb(lv_event_t *e)
 {
     (void)e;
@@ -307,6 +325,8 @@ static void submenu_short_click_cb(lv_event_t *e)
         make_panel = pomodoro_panel_create;
     } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_APP && sub_idx == UI_MENU_SUB_IDX_APP_ALARM) {
         make_panel = alarm_panel_create;
+    } else if (s_ctx.submenu_main_idx == UI_MENU_MAIN_IDX_APP && sub_idx == UI_MENU_SUB_IDX_APP_DSO) {
+        make_panel = dso_panel_create;
     }
     if (!make_panel) {
         return;
@@ -336,6 +356,16 @@ static lv_obj_t *submenu_get_wheel_host(lv_obj_t *panel)
     return lv_obj_get_child(panel, 0);
 }
 
+static bool ui_touch_target_is_slider(const lv_obj_t *obj)
+{
+    for (lv_obj_t *o = (lv_obj_t *)obj; o; o = lv_obj_get_parent(o)) {
+        if (lv_obj_check_type(o, &lv_slider_class)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void submenu_touch_cb(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
@@ -343,6 +373,13 @@ static void submenu_touch_cb(lv_event_t *e)
 
     if (code == LV_EVENT_PRESSED) {
         s_ctx.suppress_submenu_short_click = false;
+        lv_obj_t *t = lv_event_get_target(e);
+        if (t && ui_touch_target_is_slider(t)) {
+            s_ctx.suppress_back_swipe = true;
+            s_ctx.ptr_valid = false;
+            return;
+        }
+        s_ctx.suppress_back_swipe = false;
         if (indev) {
             lv_indev_get_point(indev, &s_ctx.ptr_down);
             s_ctx.ptr_valid = true;
@@ -351,11 +388,17 @@ static void submenu_touch_cb(lv_event_t *e)
     }
 
     if (code == LV_EVENT_PRESS_LOST) {
+        s_ctx.suppress_back_swipe = false;
         s_ctx.ptr_valid = false;
         return;
     }
 
     if (code == LV_EVENT_RELEASED) {
+        if (s_ctx.suppress_back_swipe) {
+            s_ctx.suppress_back_swipe = false;
+            s_ctx.ptr_valid = false;
+            return;
+        }
         if (!s_ctx.ptr_valid || !indev) {
             s_ctx.ptr_valid = false;
             return;

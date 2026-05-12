@@ -19,7 +19,7 @@ static const char *TAG = "app_alarm";
 #define NVS_NS  "app_alarm"
 #define NVS_KEY "slots"
 
-#define RING_GROUPS        60
+#define RING_GROUPS        100
 #define RING_BEEPS_PER_GRP 3
 #define BEEP_FREQ_HZ       3500U
 #define BEEP_MS            70U

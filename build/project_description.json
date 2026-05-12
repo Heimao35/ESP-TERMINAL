@@ -1,12 +1,12 @@
 {
     "version":            "1.2",
     "project_name":       "Opal",
-    "project_version":    "17ca21c-dirty",
+    "project_version":    "5ff50d6-dirty",
     "project_path":       "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL",
     "idf_path":           "D:/ban gong/espidf/v5.4.3/esp-idf",
     "build_dir":          "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/build",
     "config_file":        "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/sdkconfig",
-    "config_defaults":    "",
+    "config_defaults":    "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/sdkconfig.defaults",
     "bootloader_elf":     "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/build/bootloader/bootloader.elf",
     "app_elf":            "Opal.elf",
     "app_bin":            "Opal.bin",
@@ -1296,11 +1296,11 @@
             "type": "LIBRARY",
             "lib": "__idf_main",
             "reqs": [],
-            "priv_reqs": [ "nvs_flash", "esp_wifi", "esp_netif", "esp_event", "esp_lcd", "esp_timer", "esp_driver_rmt", "esp_driver_ledc", "driver", "lvgl__lvgl", "esp_lcd_co5300", "esp_lcd_touch_cst820", "esp_lcd_sh8601" ],
+            "priv_reqs": [ "nvs_flash", "esp_wifi", "esp_netif", "esp_event", "esp_lcd", "esp_timer", "esp_driver_rmt", "esp_driver_ledc", "esp_driver_i2s", "driver", "lvgl__lvgl", "esp_lcd_co5300", "esp_lcd_touch_cst820", "esp_lcd_sh8601" ],
             "managed_reqs": [],
             "managed_priv_reqs": [],
             "file": "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/build/esp-idf/main/libmain.a",
-            "sources": [ "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_alarm.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_pomodoro.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_time.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/axp2101_battery.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/button_buzzer.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/display_brightness.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/i2c_bus_share.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/led_rgb.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/led_strip_encoder.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/main.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/net_wifi.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/rtc_pcf85063.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/custom/custom.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/events_init.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/gui_guider.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_262_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_268_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_307_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_bnj_2_alpha_378x458.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/setup_scr_screen.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/widgets_init.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_main_clock.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_alarm.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_app.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_brightness.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_model.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_pomodoro.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_rgb.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_wheel.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_wifi.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_status_bar.c" ],
+            "sources": [ "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_alarm.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_pomodoro.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/app_time.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/axp2101_battery.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/button_buzzer.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/display_brightness.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/i2c_bus_share.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/led_rgb.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/led_strip_encoder.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/main.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/net_wifi.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/rtc_pcf85063.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/signal_gen.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/custom/custom.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/events_init.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/gui_guider.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_262_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_268_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_307_alpha_460x460.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/images/_bnj_2_alpha_378x458.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/setup_scr_screen.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/generated/widgets_init.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_main_clock.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_alarm.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_app.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_brightness.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_dso.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_model.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_pomodoro.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_rgb.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_wheel.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_menu_wifi.c", "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main/ui/menu/ui_status_bar.c" ],
             "include_dirs": [ ".", "ui/menu", "ui/custom", "ui/generated", "ui/generated/guider_customer_fonts", "ui/generated/guider_fonts", "ui/generated/images" ]
         },
         "mbedtls": {
@@ -2962,7 +2962,7 @@
             "dir": "F:/PROJECT/ESP32_TERMINAL/code/ESP-TERMINAL/main",
             "lib": "__idf_main",
             "reqs": [],
-            "priv_reqs": [ "nvs_flash", "esp_wifi", "esp_netif", "esp_event", "esp_lcd", "esp_timer", "esp_driver_rmt", "esp_driver_ledc", "driver", "lvgl__lvgl", "esp_lcd_co5300", "esp_lcd_touch_cst820", "esp_lcd_sh8601" ],
+            "priv_reqs": [ "nvs_flash", "esp_wifi", "esp_netif", "esp_event", "esp_lcd", "esp_timer", "esp_driver_rmt", "esp_driver_ledc", "esp_driver_i2s", "driver", "lvgl__lvgl", "esp_lcd_co5300", "esp_lcd_touch_cst820", "esp_lcd_sh8601" ],
             "managed_reqs": [],
             "managed_priv_reqs": [],
             "include_dirs": [ ".", "ui/menu", "ui/custom", "ui/generated", "ui/generated/guider_customer_fonts", "ui/generated/guider_fonts", "ui/generated/images" ]

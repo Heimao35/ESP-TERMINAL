@@ -14,7 +14,7 @@ static const ui_menu_main_item_t s_menu[UI_MENU_MAIN_COUNT] = {
     },
     {
         .title = "App",
-        .sub = { "Pomodoro", "Alarm", "Units", "Rate" },
+        .sub = { "Pomodoro", "Alarm", "DSO", "Rate" },
     },
     {
         .title = "About",

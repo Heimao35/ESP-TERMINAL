@@ -26,6 +26,8 @@ extern "C" {
 /** App submenu */
 #define UI_MENU_SUB_IDX_APP_POMODORO   0
 #define UI_MENU_SUB_IDX_APP_ALARM      1
+#define UI_MENU_SUB_IDX_APP_DSO        2
+#define UI_MENU_SUB_IDX_APP_RATE       3
 
 typedef struct {
     const char *title;

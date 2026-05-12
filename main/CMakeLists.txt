@@ -19,6 +19,8 @@ list(APPEND srcs "app_pomodoro.c")
 list(APPEND srcs "ui/menu/ui_menu_pomodoro.c")
 list(APPEND srcs "app_alarm.c")
 list(APPEND srcs "ui/menu/ui_menu_alarm.c")
+list(APPEND srcs "signal_gen.c")
+list(APPEND srcs "ui/menu/ui_menu_dso.c")
 list(REMOVE_DUPLICATES srcs)
 
 set(include_dirs 
@@ -43,6 +45,7 @@ idf_component_register(
         esp_timer
         esp_driver_rmt
         esp_driver_ledc
+        esp_driver_i2s
         driver
         lvgl__lvgl
         esp_lcd_co5300
