@@ -9,6 +9,7 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -27,6 +28,13 @@ static const char *TAG = "net_wifi";
 static esp_netif_t      *s_sta_netif;
 static bool              s_wifi_started;
 static SemaphoreHandle_t s_wifi_conn_mx;
+/** Posted from WIFI_EVENT_STA_DISCONNECTED so scan can wait after esp_wifi_disconnect(). */
+static SemaphoreHandle_t s_sta_disc_sem;
+
+/** One worker task (allocated at init when internal heap is least fragmented) runs scan + connect jobs from a queue. */
+static QueueHandle_t s_wrk_q;
+
+#define NET_WIFI_WRK_STACK  8192U
 
 /** Defer STA so LCD/LVGL init are not contending with Wi-Fi on the same boot window. */
 #define NET_WIFI_BOOT_RECONNECT_DELAY_MS  3000U
@@ -109,6 +117,9 @@ static void scan_deliver_cb(void *p)
     if (!job) {
         return;
     }
+    if (job->err != ESP_OK) {
+        ESP_LOGW(TAG, "scan result: %s (n=%d)", esp_err_to_name(job->err), job->n);
+    }
     if (job->cb) {
         job->cb(job->err, job->aps, job->n, job->ud);
     }
@@ -128,19 +139,48 @@ static int cmp_rssi_desc(const void *a, const void *b)
     return 0;
 }
 
-static void scan_task(void *arg)
+static void scan_prepare_rf(void)
 {
-    scan_job_t *job = (scan_job_t *)arg;
+    if (s_sta_disc_sem) {
+        while (xSemaphoreTake(s_sta_disc_sem, 0) == pdTRUE) {
+        }
+    }
+    esp_wifi_disconnect();
+    if (s_sta_disc_sem) {
+        if (xSemaphoreTake(s_sta_disc_sem, pdMS_TO_TICKS(4000)) != pdTRUE) {
+            ESP_LOGW(TAG, "scan: STA_DISCONNECTED wait timeout, extra settle delay");
+            vTaskDelay(pdMS_TO_TICKS(500));
+        }
+    } else {
+        vTaskDelay(pdMS_TO_TICKS(1200));
+    }
+}
+
+typedef struct {
+    bool     is_connect;
+    void    *job;
+} net_wrk_msg_t;
+
+static void run_connect_job(conn_work_t *job);
+
+static void run_scan_job(scan_job_t *job)
+{
     if (!job) {
-        vTaskDelete(NULL);
         return;
     }
     job->err = ESP_FAIL;
     job->n   = 0;
+    bool mx_scan = false;
     if (!s_wifi_started) {
         job->err = ESP_ERR_INVALID_STATE;
         goto finish;
     }
+    if (s_wifi_conn_mx) {
+        xSemaphoreTake(s_wifi_conn_mx, portMAX_DELAY);
+        mx_scan = true;
+    }
+
+    scan_prepare_rf();
 
     wifi_scan_config_t sc = {
         .ssid        = NULL,
@@ -155,7 +195,7 @@ static void scan_task(void *arg)
     if (e != ESP_OK) {
         job->err = e;
         ESP_LOGW(TAG, "scan_start: %s", esp_err_to_name(e));
-        goto finish;
+        goto finish_mx;
     }
 
     uint16_t total = 0;
@@ -168,20 +208,20 @@ static void scan_task(void *arg)
         job->n   = 0;
         job->err = ESP_OK;
         ESP_LOGI(TAG, "scan: 0 APs");
-        goto finish;
+        goto finish_mx;
     }
 
     wifi_ap_record_t *rec = (wifi_ap_record_t *)calloc(getn, sizeof(wifi_ap_record_t));
     if (!rec) {
         job->err = ESP_ERR_NO_MEM;
-        goto finish;
+        goto finish_mx;
     }
     e = esp_wifi_scan_get_ap_records(&getn, rec);
     if (e != ESP_OK) {
         job->err = e;
         ESP_LOGW(TAG, "get_ap_records: %s", esp_err_to_name(e));
         free(rec);
-        goto finish;
+        goto finish_mx;
     }
     qsort(rec, getn, sizeof(rec[0]), cmp_rssi_desc);
     int n = (int)getn;
@@ -199,29 +239,58 @@ static void scan_task(void *arg)
     free(rec);
     job->err = ESP_OK;
 
+finish_mx:
+    if (mx_scan && s_wifi_conn_mx) {
+        xSemaphoreGive(s_wifi_conn_mx);
+    }
+
 finish:
     if (lv_async_call(scan_deliver_cb, job) != LV_RES_OK) {
         free(job);
     }
-    vTaskDelete(NULL);
+}
+
+static void net_wifi_worker(void *arg)
+{
+    (void)arg;
+    net_wrk_msg_t msg;
+    for (;;) {
+        if (xQueueReceive(s_wrk_q, &msg, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (msg.is_connect) {
+            run_connect_job((conn_work_t *)msg.job);
+        } else {
+            run_scan_job((scan_job_t *)msg.job);
+        }
+    }
 }
 
 void net_wifi_scan_request(net_wifi_scan_cb_t cb, void *user_data)
 {
     if (!cb || !s_wifi_started) {
         if (cb) {
+            ESP_LOGW(TAG, "scan_request: bad state (cb=%p wifi_started=%d)", (void *)cb, (int)s_wifi_started);
             cb(ESP_ERR_INVALID_STATE, NULL, 0, user_data);
         }
         return;
     }
+    if (!s_wrk_q) {
+        ESP_LOGW(TAG, "scan_request: worker not available");
+        cb(ESP_ERR_INVALID_STATE, NULL, 0, user_data);
+        return;
+    }
     scan_job_t *job = (scan_job_t *)calloc(1, sizeof(*job));
     if (!job) {
+        ESP_LOGW(TAG, "scan_request: calloc(scan_job_t) failed");
         cb(ESP_ERR_NO_MEM, NULL, 0, user_data);
         return;
     }
     job->cb = cb;
     job->ud = user_data;
-    if (xTaskCreate(scan_task, "wifi_scan", 6144, job, 5, NULL) != pdPASS) {
+    net_wrk_msg_t msg = {.is_connect = false, .job = job};
+    if (xQueueSend(s_wrk_q, &msg, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        ESP_LOGW(TAG, "scan_request: worker queue full or blocked");
         free(job);
         cb(ESP_ERR_NO_MEM, NULL, 0, user_data);
     }
@@ -251,11 +320,9 @@ static void conn_deliver_work_cb(void *p)
     free(job);
 }
 
-static void connect_work_task(void *arg)
+static void run_connect_job(conn_work_t *job)
 {
-    conn_work_t *job = (conn_work_t *)arg;
     if (!job) {
-        vTaskDelete(NULL);
         return;
     }
     job->ok = false;
@@ -307,6 +374,9 @@ static void connect_work_task(void *arg)
         }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
+    if (!job->ok) {
+        ESP_LOGW(TAG, "connect: no IP after wait (ssid=\"%s\")", job->ssid);
+    }
 
 finish:
     if (mx_held && s_wifi_conn_mx) {
@@ -315,7 +385,6 @@ finish:
     if (lv_async_call(conn_deliver_work_cb, job) != LV_RES_OK) {
         free(job);
     }
-    vTaskDelete(NULL);
 }
 
 void net_wifi_connect_request(const char *ssid, const char *password, net_wifi_connect_cb_t cb, void *user_data)
@@ -324,6 +393,11 @@ void net_wifi_connect_request(const char *ssid, const char *password, net_wifi_c
         if (cb) {
             cb(false, user_data);
         }
+        return;
+    }
+    if (!s_wrk_q) {
+        ESP_LOGW(TAG, "connect_request: worker not available");
+        cb(false, user_data);
         return;
     }
     conn_work_t *job = (conn_work_t *)calloc(1, sizeof(*job));
@@ -339,7 +413,9 @@ void net_wifi_connect_request(const char *ssid, const char *password, net_wifi_c
         strncpy(job->pass, password, sizeof(job->pass) - 1);
         job->pass[sizeof(job->pass) - 1] = '\0';
     }
-    if (xTaskCreate(connect_work_task, "wifi_conn", 8192, job, 5, NULL) != pdPASS) {
+    net_wrk_msg_t msg = {.is_connect = true, .job = job};
+    if (xQueueSend(s_wrk_q, &msg, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        ESP_LOGW(TAG, "connect_request: worker queue full or blocked");
         free(job);
         cb(false, user_data);
     }
@@ -413,6 +489,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     (void)event_data;
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         ESP_LOGD(TAG, "STA_START");
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_sta_disc_sem) {
+            xSemaphoreGive(s_sta_disc_sem);
+        }
     }
 }
 
@@ -438,9 +518,19 @@ void net_wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_init(&icfg));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
 
+    s_sta_disc_sem = xSemaphoreCreateBinary();
+    s_wifi_conn_mx = xSemaphoreCreateMutex();
+    s_wrk_q         = xQueueCreate(6, sizeof(net_wrk_msg_t));
+    if (!s_wrk_q) {
+        ESP_LOGE(TAG, "worker queue create failed");
+    } else if (xTaskCreate(net_wifi_worker, "net_wifi_wrk", NET_WIFI_WRK_STACK, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "net_wifi_worker task create failed (stack=%u)", (unsigned)NET_WIFI_WRK_STACK);
+        vQueueDelete(s_wrk_q);
+        s_wrk_q = NULL;
+    }
+
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
     s_wifi_started = true;
-    s_wifi_conn_mx = xSemaphoreCreateMutex();
     ESP_LOGI(TAG, "wifi sta ready");
 }

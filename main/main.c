@@ -359,6 +359,12 @@ void app_main(void)
     assert(lvgl_mux);
     //disp_drv.rotated = LV_DISP_ROT_90;
 
+    /* Create LVGL port task before Wi-Fi workers so its 12 KiB stack gets contiguous internal RAM;
+     * net_wifi_init() allocates an 8 KiB worker + boot task — doing that first can make LVGL xTaskCreate fail (black screen). */
+    if (xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "LVGL task create failed (out of internal RAM?)");
+    }
+
     led_rgb_init();
     button_buzzer_init();
     app_pomodoro_init();
@@ -367,8 +373,6 @@ void app_main(void)
     app_time_init();
     app_alarm_init();
     net_wifi_start_saved_reconnect_background();
-
-    xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL);
 
     ESP_LOGI(TAG, "Display UI");
     if (example_lvgl_lock(-1)) 
