@@ -36,6 +36,12 @@ void net_wifi_start_saved_reconnect_background(void);
 void net_wifi_boot_try_saved(void);
 
 /**
+ * Call when the Wi-Fi setup screen is closed. If STA has no IP (e.g. scan disconnected and user did not Connect),
+ * attempts the same saved-station reconnect as @ref net_wifi_boot_try_saved.
+ */
+void net_wifi_leave_menu_reconnect_if_needed(void);
+
+/**
  * Start background scan (does not block caller). Results delivered on LVGL thread via @p cb.
  * At most @ref NET_WIFI_SCAN_MAX_APS entries, RSSI-sorted strongest first.
  */

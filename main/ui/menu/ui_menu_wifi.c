@@ -89,6 +89,7 @@ static void panel_delete_cb(lv_event_t *e)
             lv_timer_del(c->conn_lbl_timer);
             c->conn_lbl_timer = NULL;
         }
+        net_wifi_leave_menu_reconnect_if_needed();
         free(c);
     }
 }

@@ -460,6 +460,18 @@ void net_wifi_boot_try_saved(void)
     }
 }
 
+void net_wifi_leave_menu_reconnect_if_needed(void)
+{
+    if (!s_wifi_started) {
+        return;
+    }
+    if (sta_ip_ready()) {
+        return;
+    }
+    ESP_LOGI(TAG, "Wi-Fi menu closed without STA IP; reconnecting saved profile");
+    net_wifi_boot_try_saved();
+}
+
 static void wifi_boot_reconnect_task(void *arg)
 {
     (void)arg;
