@@ -25,9 +25,12 @@ static const char *TAG = "rtc_pcf85063";
 #define CTRL1_STOP  (1U << 5)
 
 #define RTC_CAL_PERIOD_US (60ULL * 1000000ULL)
+/** One worker allocated at init; SNTP/timer only notify (avoid xTaskCreate when heap is fragmented). */
+#define RTC_CAL_TASK_STACK 3072
 
 static i2c_port_t         s_port = I2C_NUM_MAX;
 static esp_timer_handle_t s_cal_timer;
+static TaskHandle_t       s_cal_task;
 static bool              s_present;
 
 static uint8_t bin2bcd(int v)
@@ -140,17 +143,27 @@ static bool rtc_reader_bridge(struct tm *out)
 static void rtc_cal_worker(void *arg)
 {
     (void)arg;
-    if (!s_present || !app_time_wall_clock_synced()) {
-        vTaskDelete(NULL);
+    for (;;) {
+        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        if (!s_present || !app_time_wall_clock_synced()) {
+            continue;
+        }
+        esp_err_t e = rtc_pcf85063_write_system_local_time();
+        if (e != ESP_OK) {
+            ESP_LOGW(TAG, "RTC cal: write failed: %s", esp_err_to_name(e));
+        } else {
+            ESP_LOGD(TAG, "RTC cal: updated from SNTP-backed system time");
+        }
+    }
+}
+
+static void rtc_cal_request(void)
+{
+    if (!s_cal_task) {
+        ESP_LOGW(TAG, "RTC cal: worker not available");
         return;
     }
-    esp_err_t e = rtc_pcf85063_write_system_local_time();
-    if (e != ESP_OK) {
-        ESP_LOGW(TAG, "RTC cal: write failed: %s", esp_err_to_name(e));
-    } else {
-        ESP_LOGD(TAG, "RTC cal: updated from SNTP-backed system time");
-    }
-    vTaskDelete(NULL);
+    xTaskNotifyGive(s_cal_task);
 }
 
 static void cal_timer_cb(void *arg)
@@ -159,9 +172,7 @@ static void cal_timer_cb(void *arg)
     if (!s_present || !app_time_wall_clock_synced()) {
         return;
     }
-    if (xTaskCreate(rtc_cal_worker, "rtc_cal", 3072, NULL, 4, NULL) != pdPASS) {
-        ESP_LOGW(TAG, "RTC cal: failed to spawn task");
-    }
+    rtc_cal_request();
 }
 
 static void ensure_cal_timer(void)
@@ -190,9 +201,7 @@ static void on_wall_sync_hook(void)
     }
 
     /* Immediate sync: SNTP has already set libc time before this hook runs. */
-    if (xTaskCreate(rtc_cal_worker, "rtc_cal_now", 3072, NULL, 4, NULL) != pdPASS) {
-        ESP_LOGW(TAG, "Immediate RTC sync: failed to spawn task");
-    }
+    rtc_cal_request();
 
     ensure_cal_timer();
     if (!s_cal_timer) {
@@ -269,10 +278,18 @@ esp_err_t rtc_pcf85063_init(i2c_port_t i2c_port, gpio_num_t int_gpio)
     }
 
     s_present = true;
+
+    if (s_cal_task == NULL) {
+        if (xTaskCreate(rtc_cal_worker, "rtc_cal", RTC_CAL_TASK_STACK, NULL, 4, &s_cal_task) != pdPASS) {
+            ESP_LOGE(TAG, "rtc_cal worker create failed (stack=%u)", (unsigned)RTC_CAL_TASK_STACK);
+            s_cal_task = NULL;
+        }
+    }
+
     app_time_register_rtc_reader(rtc_reader_bridge);
     app_time_register_wall_sync_handler(on_wall_sync_hook);
     app_time_register_net_lost_handler(on_net_lost_hook);
-    ESP_LOGI(TAG, "PCF85063 ready on I2C port %d", (int)i2c_port);
+    ESP_LOGI(TAG, "PCF85063 ready on I2C port %d%s", (int)i2c_port, s_cal_task ? "" : " (no cal worker)");
     return ESP_OK;
 }
 

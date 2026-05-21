@@ -5,9 +5,11 @@
 
 #include "esp_check.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -31,15 +33,16 @@ static SemaphoreHandle_t s_wifi_conn_mx;
 /** Posted from WIFI_EVENT_STA_DISCONNECTED so scan can wait after esp_wifi_disconnect(). */
 static SemaphoreHandle_t s_sta_disc_sem;
 
-/** One worker task (allocated at init when internal heap is least fragmented) runs scan + connect jobs from a queue. */
+/** Scan/connect worker (reserve before LVGL ~100 KiB DMA alloc). */
 static QueueHandle_t s_wrk_q;
+static StackType_t    *s_wrk_stack;
+static StaticTask_t    s_wrk_tcb;
+static TaskHandle_t    s_wrk_task;
 
-#define NET_WIFI_WRK_STACK  8192U
+#define NET_WIFI_WRK_STACK 6144U
 
 /** Defer STA so LCD/LVGL init are not contending with Wi-Fi on the same boot window. */
 #define NET_WIFI_BOOT_RECONNECT_DELAY_MS  3000U
-#define NET_WIFI_BOOT_TASK_STACK          4096U
-#define NET_WIFI_BOOT_TASK_PRIO           1
 
 typedef struct {
     net_wifi_scan_cb_t    cb;
@@ -211,7 +214,11 @@ static void run_scan_job(scan_job_t *job)
         goto finish_mx;
     }
 
-    wifi_ap_record_t *rec = (wifi_ap_record_t *)calloc(getn, sizeof(wifi_ap_record_t));
+    wifi_ap_record_t *rec = (wifi_ap_record_t *)heap_caps_calloc(
+        getn, sizeof(wifi_ap_record_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!rec) {
+        rec = (wifi_ap_record_t *)calloc(getn, sizeof(wifi_ap_record_t));
+    }
     if (!rec) {
         job->err = ESP_ERR_NO_MEM;
         goto finish_mx;
@@ -472,27 +479,75 @@ void net_wifi_leave_menu_reconnect_if_needed(void)
     net_wifi_boot_try_saved();
 }
 
-static void wifi_boot_reconnect_task(void *arg)
+static void wifi_boot_reconnect_timer_cb(void *arg)
 {
     (void)arg;
-    vTaskDelay(pdMS_TO_TICKS(NET_WIFI_BOOT_RECONNECT_DELAY_MS));
     net_wifi_boot_try_saved();
-    vTaskDelete(NULL);
 }
 
 void net_wifi_start_saved_reconnect_background(void)
 {
-    static bool s_boot_task_created;
-    if (s_boot_task_created) {
+    static bool s_boot_timer_started;
+    if (s_boot_timer_started) {
         return;
     }
-    if (xTaskCreate(wifi_boot_reconnect_task, "wifi_boot_sta", NET_WIFI_BOOT_TASK_STACK, NULL, NET_WIFI_BOOT_TASK_PRIO,
-                    NULL) != pdPASS) {
-        ESP_LOGW(TAG, "wifi_boot_sta task failed, trying saved STA inline");
+    const esp_timer_create_args_t args = {
+        .callback = &wifi_boot_reconnect_timer_cb,
+        .name     = "wifi_boot",
+    };
+    esp_timer_handle_t timer = NULL;
+    if (esp_timer_create(&args, &timer) != ESP_OK || !timer) {
+        ESP_LOGW(TAG, "wifi_boot timer failed, trying saved STA inline");
         net_wifi_boot_try_saved();
         return;
     }
-    s_boot_task_created = true;
+    if (esp_timer_start_once(timer, (uint64_t)NET_WIFI_BOOT_RECONNECT_DELAY_MS * 1000ULL) != ESP_OK) {
+        ESP_LOGW(TAG, "wifi_boot timer start failed, trying saved STA inline");
+        esp_timer_delete(timer);
+        net_wifi_boot_try_saved();
+        return;
+    }
+    s_boot_timer_started = true;
+}
+
+esp_err_t net_wifi_worker_reserve(void)
+{
+    if (s_wrk_q != NULL) {
+        return ESP_OK;
+    }
+
+    s_wrk_q = xQueueCreate(6, sizeof(net_wrk_msg_t));
+    if (!s_wrk_q) {
+        ESP_LOGE(TAG, "worker queue create failed");
+        return ESP_ERR_NO_MEM;
+    }
+
+    const size_t stack_bytes = (size_t)NET_WIFI_WRK_STACK * sizeof(StackType_t);
+    s_wrk_stack = (StackType_t *)heap_caps_malloc(stack_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_wrk_stack) {
+        ESP_LOGW(TAG, "worker stack SPIRAM failed, trying internal");
+        s_wrk_stack = (StackType_t *)heap_caps_malloc(stack_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    if (!s_wrk_stack) {
+        ESP_LOGE(TAG, "worker stack alloc failed (%u bytes)", (unsigned)stack_bytes);
+        vQueueDelete(s_wrk_q);
+        s_wrk_q = NULL;
+        return ESP_ERR_NO_MEM;
+    }
+
+    s_wrk_task = xTaskCreateStatic(net_wifi_worker, "net_wifi_wrk", NET_WIFI_WRK_STACK, NULL, 5, s_wrk_stack,
+                                   &s_wrk_tcb);
+    if (!s_wrk_task) {
+        ESP_LOGE(TAG, "xTaskCreateStatic(net_wifi_wrk) failed");
+        heap_caps_free(s_wrk_stack);
+        s_wrk_stack = NULL;
+        vQueueDelete(s_wrk_q);
+        s_wrk_q = NULL;
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "worker ready (stack=%u)", (unsigned)NET_WIFI_WRK_STACK);
+    return ESP_OK;
 }
 
 static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
@@ -532,13 +587,11 @@ void net_wifi_init(void)
 
     s_sta_disc_sem = xSemaphoreCreateBinary();
     s_wifi_conn_mx = xSemaphoreCreateMutex();
-    s_wrk_q         = xQueueCreate(6, sizeof(net_wrk_msg_t));
     if (!s_wrk_q) {
-        ESP_LOGE(TAG, "worker queue create failed");
-    } else if (xTaskCreate(net_wifi_worker, "net_wifi_wrk", NET_WIFI_WRK_STACK, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "net_wifi_worker task create failed (stack=%u)", (unsigned)NET_WIFI_WRK_STACK);
-        vQueueDelete(s_wrk_q);
-        s_wrk_q = NULL;
+        (void)net_wifi_worker_reserve();
+    }
+    if (!s_wrk_q) {
+        ESP_LOGW(TAG, "scan/connect worker unavailable (call net_wifi_worker_reserve earlier)");
     }
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));

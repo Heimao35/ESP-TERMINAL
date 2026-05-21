@@ -23,6 +23,12 @@ typedef struct {
     uint8_t  authmode; /* wifi_auth_mode_t */
 } net_wifi_ap_info_t;
 
+/**
+ * Allocate scan/connect worker queue + task. Call from app_main before LVGL DMA buffers.
+ * @return ESP_OK on success; worker may still be missing if allocation fails.
+ */
+esp_err_t net_wifi_worker_reserve(void);
+
 /** Init netif + default STA + Wi-Fi driver. Safe to call once. */
 void net_wifi_init(void);
 

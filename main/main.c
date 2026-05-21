@@ -19,6 +19,7 @@
 #include "esp_lcd_touch_cst820.h"
 #include "ui/menu/ui_menu_app.h"
 #include "net_wifi.h"
+#include "esp_err.h"
 #include "app_time.h"
 #include "rtc_pcf85063.h"
 #include "display_brightness.h"
@@ -316,7 +317,13 @@ void app_main(void)
         },
     };
     ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_cst820(tp_io_handle, &tp_cfg, &tp));
-    
+
+    /* Task stacks in PSRAM / early internal RAM — before LVGL DMA (~100 KiB internal). */
+    led_rgb_init();
+    if (net_wifi_worker_reserve() != ESP_OK) {
+        ESP_LOGW(TAG, "net_wifi worker reserve failed; Wi-Fi menu scan/connect may not work");
+    }
+
     lv_init();
     const size_t buf_pixels = (size_t)EXAMPLE_LCD_H_RES * (size_t)EXAMPLE_LVGL_BUF_HEIGHT;
     const size_t buf_bytes  = buf_pixels * sizeof(lv_color_t);
@@ -359,13 +366,9 @@ void app_main(void)
     assert(lvgl_mux);
     //disp_drv.rotated = LV_DISP_ROT_90;
 
-    /* Create LVGL port task before Wi-Fi workers so its 12 KiB stack gets contiguous internal RAM;
-     * net_wifi_init() allocates an 8 KiB worker + boot task — doing that first can make LVGL xTaskCreate fail (black screen). */
     if (xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL) != pdPASS) {
         ESP_LOGE(TAG, "LVGL task create failed (out of internal RAM?)");
     }
-
-    led_rgb_init();
     button_buzzer_init();
     app_pomodoro_init();
 
@@ -380,5 +383,10 @@ void app_main(void)
         ui_menu_app_init();
         example_lvgl_unlock();
     }
-    
+
+    ESP_LOGI(TAG,
+             "heap after init: internal free=%u largest=%u | spiram free=%u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }

@@ -13,6 +13,8 @@
 #define LED_GPIO 38
 #define RMT_RESOLUTION_HZ 10000000
 #define LED_BRIGHTNESS 40
+/** Allocated once at boot (before Wi-Fi); do not create on UI toggle when heap is fragmented. */
+#define LED_RGB_TASK_STACK 4096
 
 static const char *TAG = "led_rgb";
 
@@ -20,6 +22,7 @@ static uint8_t led_data[LED_NUM * 3];
 static rmt_channel_handle_t s_chan;
 static rmt_encoder_handle_t s_led_encoder;
 static TaskHandle_t s_led_task;
+static volatile bool s_running;
 static bool s_inited;
 static portMUX_TYPE s_led_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -100,11 +103,16 @@ static void led_rgb_task(void *arg)
     (void)arg;
     uint16_t hue = 0;
     for (;;) {
-        uint8_t r, g, b;
-        hsv_to_rgb(hue, 255, LED_BRIGHTNESS, &r, &g, &b);
-        set_all_pixels(r, g, b);
-        hue = (uint16_t)((hue + 2) % 360);
-        vTaskDelay(pdMS_TO_TICKS(35));
+        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        hue = 0;
+        while (s_running) {
+            uint8_t r, g, b;
+            hsv_to_rgb(hue, 255, LED_BRIGHTNESS, &r, &g, &b);
+            set_all_pixels(r, g, b);
+            hue = (uint16_t)((hue + 2) % 360);
+            vTaskDelay(pdMS_TO_TICKS(35));
+        }
+        set_all_pixels(0, 0, 0);
     }
 }
 
@@ -128,8 +136,17 @@ void led_rgb_init(void)
     ESP_ERROR_CHECK(rmt_new_led_strip_encoder(&enc_cfg, &s_led_encoder));
 
     set_all_pixels(0, 0, 0);
+
+    if (s_led_task == NULL) {
+        if (xTaskCreate(led_rgb_task, "led_rgb", LED_RGB_TASK_STACK, NULL, 5, &s_led_task) != pdPASS) {
+            ESP_LOGE(TAG, "xTaskCreate failed at init (need %u bytes internal stack)",
+                     (unsigned)LED_RGB_TASK_STACK * sizeof(StackType_t));
+        }
+    }
+
     s_inited = true;
-    ESP_LOGI(TAG, "WS2812 x%d on GPIO%d", LED_NUM, LED_GPIO);
+    ESP_LOGI(TAG, "WS2812 x%d on GPIO%d%s", LED_NUM, LED_GPIO,
+             s_led_task ? "" : " (no worker task)");
 }
 
 void led_rgb_set_rainbow_running(bool on)
@@ -137,23 +154,24 @@ void led_rgb_set_rainbow_running(bool on)
     if (!s_inited) {
         led_rgb_init();
     }
+    if (!s_led_task) {
+        ESP_LOGE(TAG, "rainbow %s: worker task missing", on ? "on" : "off");
+        if (!on) {
+            set_all_pixels(0, 0, 0);
+        }
+        return;
+    }
+
     if (on) {
-        if (s_led_task == NULL) {
-            if (xTaskCreate(led_rgb_task, "led_rgb", 3072, NULL, 5, &s_led_task) != pdPASS) {
-                ESP_LOGE(TAG, "xTaskCreate failed");
-            }
-        }
+        s_running = true;
+        xTaskNotifyGive(s_led_task);
     } else {
-        if (s_led_task != NULL) {
-            TaskHandle_t t = s_led_task;
-            s_led_task = NULL;
-            vTaskDelete(t);
-        }
+        s_running = false;
         set_all_pixels(0, 0, 0);
     }
 }
 
 bool led_rgb_is_rainbow_running(void)
 {
-    return s_led_task != NULL;
+    return s_running;
 }
